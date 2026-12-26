@@ -41,6 +41,7 @@
 
 - name: Set up the primary
   when: inventory_hostname == pg_primary
+  become: true
   become_user: postgres
   block:
     - name: Create replication and application users
@@ -76,6 +77,7 @@
         state: absent
 
     - name: Copy data from primary
+      become: true
       become_user: postgres
       ansible.builtin.command:
         argv:
