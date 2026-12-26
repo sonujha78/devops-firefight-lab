@@ -21,3 +21,23 @@
   roles:
     - role: redis
       tags: [redis]
+
+- name: Deploy application, one server at a time
+  hosts: app
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+  roles:
+    - role: docker
+      tags: [docker]
+    - role: app
+      tags: [app]
+    - role: nginx
+      tags: [app, nginx]
+
+- name: Configure load balancer
+  hosts: lb
+  become: true
+  roles:
+    - role: haproxy
+      tags: [haproxy]

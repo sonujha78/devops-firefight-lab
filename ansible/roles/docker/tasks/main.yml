@@ -1,0 +1,18 @@
+---
+- name: Install Docker and Compose
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2, python3-requests]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Limit container log size
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}
+    mode: "0644"
+  notify: Restart Docker
+
+- name: Apply Docker configuration now
+  ansible.builtin.meta: flush_handlers

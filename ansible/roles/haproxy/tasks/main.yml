@@ -1,0 +1,83 @@
+---
+- name: Install HAProxy and OpenSSL
+  ansible.builtin.apt:
+    name: [haproxy, openssl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create certificate directory
+  ansible.builtin.file:
+    path: /etc/haproxy/certs-src
+    state: directory
+    mode: "0700"
+
+- name: Create self-signed certificate
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:2048
+      - -nodes
+      - -days
+      - "90"
+      - -subj
+      - /CN=orders.lab
+      - -addext
+      - "subjectAltName=DNS:orders.lab,IP:{{ ansible_host }}"
+      - -keyout
+      - /etc/haproxy/certs-src/lab.key
+      - -out
+      - /etc/haproxy/certs-src/lab.crt
+    creates: /etc/haproxy/certs-src/lab.crt
+
+- name: Combine certificate and key
+  ansible.builtin.assemble:
+    src: /etc/haproxy/certs-src
+    dest: /etc/haproxy/lab.pem
+    mode: "0600"
+  notify: Reload HAProxy
+
+- name: Configure HAProxy
+  ansible.builtin.copy:
+    dest: /etc/haproxy/haproxy.cfg
+    content: |
+      global
+          log /dev/log local0
+          maxconn 2000
+
+      defaults
+          log global
+          mode http
+          option httplog
+          option redispatch
+          retries 3
+          timeout connect 3s
+          timeout client 60s
+          timeout server 60s
+
+      frontend web
+          bind *:80
+          bind *:443 ssl crt /etc/haproxy/lab.pem
+          http-request redirect scheme https unless { ssl_fc }
+          default_backend app
+
+      backend app
+          balance roundrobin
+          option httpchk GET /health
+      {% for h in groups['app'] %}
+          server {{ h }} {{ hostvars[h].ansible_host }}:80 check inter 2s fall 3 rise 2
+      {% endfor %}
+    mode: "0644"
+    validate: haproxy -c -f %s
+  notify: Reload HAProxy
+
+- name: Allow web traffic from the lab network
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    from_ip: 10.133.145.0/24
+  loop: ["80", "443"]
