@@ -1,0 +1,97 @@
+---
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name: [postgresql, python3-psycopg2]
+    state: present
+
+- name: Configure PostgreSQL
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ pg_version }}/main/conf.d/lab.conf"
+    content: |
+      listen_addresses = '*'
+      wal_level = replica
+      max_wal_senders = 10
+      wal_keep_size = 256MB
+      max_connections = 100
+    mode: "0644"
+  notify: Restart PostgreSQL
+
+- name: Allow replication and application logins
+  ansible.builtin.blockinfile:
+    path: "/etc/postgresql/{{ pg_version }}/main/pg_hba.conf"
+    block: |
+      {% for h in groups['db'] %}
+      host replication replicator {{ hostvars[h].ansible_host }}/32 scram-sha-256
+      {% endfor %}
+      {% for h in groups['app'] %}
+      host orders orders_app {{ hostvars[h].ansible_host }}/32 scram-sha-256
+      {% endfor %}
+  notify: Restart PostgreSQL
+
+- name: Open PostgreSQL port to app and db servers only
+  community.general.ufw:
+    rule: allow
+    port: "5432"
+    proto: tcp
+    from_ip: "{{ hostvars[item].ansible_host }}"
+  loop: "{{ groups['app'] + groups['db'] }}"
+
+- name: Apply configuration before replication
+  ansible.builtin.meta: flush_handlers
+
+- name: Set up the primary
+  when: inventory_hostname == pg_primary
+  become_user: postgres
+  block:
+    - name: Create replication and application users
+      community.postgresql.postgresql_user:
+        name: "{{ item.name }}"
+        password: "{{ item.password }}"
+        role_attr_flags: "{{ item.flags }}"
+      loop:
+        - { name: replicator, password: "{{ vault_replication_password }}", flags: REPLICATION }
+        - { name: orders_app, password: "{{ vault_app_db_password }}", flags: LOGIN }
+      no_log: true
+
+    - name: Create orders database
+      community.postgresql.postgresql_db:
+        name: orders
+        owner: orders_app
+
+    - name: Create replication slot
+      community.postgresql.postgresql_slot:
+        slot_name: "{{ pg_slot }}"
+
+- name: Clone the replica from the primary
+  when: inventory_hostname != pg_primary and postgres_rebuild_replica | bool
+  block:
+    - name: Stop replica
+      ansible.builtin.systemd_service:
+        name: "postgresql@{{ pg_version }}-main"
+        state: stopped
+
+    - name: Remove old replica data
+      ansible.builtin.file:
+        path: "/var/lib/postgresql/{{ pg_version }}/main"
+        state: absent
+
+    - name: Copy data from primary
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - pg_basebackup
+          - "--host={{ hostvars[pg_primary].ansible_host }}"
+          - --username=replicator
+          - "--pgdata=/var/lib/postgresql/{{ pg_version }}/main"
+          - "--slot={{ pg_slot }}"
+          - --wal-method=stream
+          - --write-recovery-conf
+        creates: "/var/lib/postgresql/{{ pg_version }}/main/PG_VERSION"
+      environment:
+        PGPASSWORD: "{{ vault_replication_password }}"
+      no_log: true
+
+    - name: Start replica
+      ansible.builtin.systemd_service:
+        name: "postgresql@{{ pg_version }}-main"
+        state: started

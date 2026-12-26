@@ -1,0 +1,3 @@
+---
+# Safety switch: true wipes the replica's data and clones it again
+postgres_rebuild_replica: false

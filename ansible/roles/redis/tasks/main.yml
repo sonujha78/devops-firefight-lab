@@ -1,0 +1,24 @@
+---
+- name: Install Redis
+  ansible.builtin.apt:
+    name: redis-server
+    state: present
+
+- name: Configure Redis
+  ansible.builtin.blockinfile:
+    path: /etc/redis/redis.conf
+    block: |
+      bind 127.0.0.1 {{ ansible_host }}
+      requirepass {{ vault_redis_password }}
+      maxmemory 128mb
+      maxmemory-policy allkeys-lru
+  no_log: true
+  notify: Restart Redis
+
+- name: Open Redis port to app servers only
+  community.general.ufw:
+    rule: allow
+    port: "6379"
+    proto: tcp
+    from_ip: "{{ hostvars[item].ansible_host }}"
+  loop: "{{ groups['app'] }}"

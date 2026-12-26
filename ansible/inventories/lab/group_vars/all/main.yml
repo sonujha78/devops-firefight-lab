@@ -1,0 +1,4 @@
+---
+pg_version: 16
+pg_primary: db1
+pg_slot: db2_slot
