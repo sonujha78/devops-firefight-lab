@@ -1,0 +1,22 @@
+---
+- name: Install troubleshooting tools
+  ansible.builtin.apt:
+    name: [curl, jq, htop, lsof, sysstat, bind9-dnsutils, logrotate]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create journald config directory
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Limit journal disk usage
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/limit.conf
+    content: |
+      [Journal]
+      SystemMaxUse=200M
+    mode: "0644"
+  notify: Restart journald

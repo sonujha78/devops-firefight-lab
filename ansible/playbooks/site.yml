@@ -1,0 +1,9 @@
+---
+- name: Apply baseline to all servers
+  hosts: all
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: hardening
+      tags: [hardening]
