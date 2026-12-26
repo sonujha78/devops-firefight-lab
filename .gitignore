@@ -1,0 +1,21 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+
+# Secrets
+.vault_pass
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.env
+
+# Python and Ansible
+__pycache__/
+.venv/
+*.pyc
+*.retry
+.molecule/
