@@ -1,0 +1,64 @@
+---
+- name: Install monitoring stack
+  ansible.builtin.apt:
+    name: [prometheus, prometheus-alertmanager, grafana, loki]
+    state: present
+
+- name: Install alert rules
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../monitoring/alerts.yml"
+    dest: /etc/prometheus/alerts.yml
+    mode: "0644"
+    validate: promtool check rules %s
+  notify: Restart monitoring
+
+- name: Configure Prometheus, Alertmanager and Loki
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: prometheus.yml.j2, dest: /etc/prometheus/prometheus.yml }
+    - { src: alertmanager.yml.j2, dest: /etc/prometheus/alertmanager.yml }
+    - { src: loki.yml.j2, dest: /etc/loki/config.yml }
+  notify: Restart monitoring
+
+- name: Create Loki data directory
+  ansible.builtin.file:
+    path: /var/lib/loki
+    state: directory
+    owner: loki
+    mode: "0750"
+
+- name: Add Grafana data sources
+  ansible.builtin.copy:
+    dest: /etc/grafana/provisioning/datasources/lab.yml
+    content: |
+      apiVersion: 1
+      datasources:
+        - {name: Prometheus, type: prometheus, url: "http://127.0.0.1:9090", isDefault: true}
+        - {name: Loki, type: loki, url: "http://127.0.0.1:3100"}
+    mode: "0644"
+  notify: Restart monitoring
+
+- name: Start services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [prometheus, prometheus-alertmanager, loki, grafana-server]
+
+- name: Allow log shipping from the lab
+  community.general.ufw:
+    rule: allow
+    port: "3100"
+    proto: tcp
+    from_ip: 10.133.145.0/24
+
+- name: Allow web UIs from the host only
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    from_ip: 10.133.145.1
+  loop: ["3000", "9090", "9093"]

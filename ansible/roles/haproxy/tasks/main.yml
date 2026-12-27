@@ -59,6 +59,10 @@
           timeout client 60s
           timeout server 60s
 
+      frontend metrics
+          bind *:8404
+          http-request use-service prometheus-exporter if { path /metrics }
+
       frontend web
           bind *:80
           bind *:443 ssl crt /etc/haproxy/lab.pem
@@ -82,3 +86,10 @@
     proto: tcp
     from_ip: 10.133.145.0/24
   loop: ["80", "443"]
+
+- name: Allow metrics scraping from the monitoring server
+  community.general.ufw:
+    rule: allow
+    port: "8404"
+    proto: tcp
+    from_ip: "{{ hostvars['mon1'].ansible_host }}"

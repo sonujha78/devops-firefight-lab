@@ -1,0 +1,27 @@
+groups:
+  - name: lab
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 1m
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 2m
+      - alert: InodesAlmostFull
+        expr: node_filesystem_files_free{mountpoint="/"} / node_filesystem_files{mountpoint="/"} < 0.10
+        for: 2m
+      - alert: LowMemory
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 2m
+      - alert: HighCPU
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) > 0.85
+        for: 2m
+      - alert: BackendServerDown
+        expr: haproxy_server_status{proxy="app", state="UP"} == 0
+        for: 1m
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+      - alert: ReplicationLag
+        expr: pg_replication_lag_seconds > 60
+        for: 2m

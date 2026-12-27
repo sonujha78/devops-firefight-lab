@@ -1,0 +1,44 @@
+---
+- name: Create keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Grafana signing key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg-full.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+
+- name: Add Grafana repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    filename: grafana
+
+- name: Install node exporter and Alloy
+  ansible.builtin.apt:
+    name: [prometheus-node-exporter, alloy]
+    state: present
+    update_cache: true
+
+- name: Let Alloy read logs
+  ansible.builtin.user:
+    name: alloy
+    groups: "{{ ['systemd-journal', 'adm'] + (['docker'] if 'app' in group_names else []) }}"
+    append: true
+  notify: Restart Alloy
+
+- name: Configure Alloy
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    mode: "0644"
+  notify: Restart Alloy
+
+- name: Allow metrics scraping from the monitoring server
+  community.general.ufw:
+    rule: allow
+    port: "9100"
+    proto: tcp
+    from_ip: "{{ hostvars['mon1'].ansible_host }}"

@@ -48,3 +48,61 @@
   roles:
     - role: jenkins
       tags: [jenkins]
+
+- name: Install monitoring agents
+  hosts: all
+  become: true
+  roles:
+    - role: agents
+      tags: [agents]
+
+- name: Export database metrics
+  hosts: db
+  become: true
+  tags: [agents]
+  tasks:
+    - name: Install PostgreSQL exporter
+      ansible.builtin.apt:
+        name: prometheus-postgres-exporter
+        state: present
+
+    - name: Create the monitoring role on the primary
+      when: inventory_hostname == pg_primary
+      become: true
+      become_user: postgres
+      block:
+        - name: Create exporter user
+          community.postgresql.postgresql_user:
+            name: prometheus
+
+        - name: Grant monitoring rights
+          community.postgresql.postgresql_membership:
+            groups: [pg_monitor]
+            target_roles: [prometheus]
+
+    - name: Point the exporter at the local socket
+      ansible.builtin.lineinfile:
+        path: /etc/default/prometheus-postgres-exporter
+        regexp: ^DATA_SOURCE_NAME=
+        line: DATA_SOURCE_NAME='host=/run/postgresql user=prometheus dbname=postgres sslmode=disable'
+      register: exporter_config
+
+    - name: Restart the exporter after a change
+      ansible.builtin.systemd_service:  # noqa: no-handler
+        name: prometheus-postgres-exporter
+        state: restarted
+      when: exporter_config is changed
+
+    - name: Allow database metrics scraping
+      community.general.ufw:
+        rule: allow
+        port: "9187"
+        proto: tcp
+        from_ip: "{{ hostvars['mon1'].ansible_host }}"
+
+- name: Configure monitoring server
+  hosts: monitoring
+  become: true
+  roles:
+    - role: monitoring
+      tags: [monitoring]
