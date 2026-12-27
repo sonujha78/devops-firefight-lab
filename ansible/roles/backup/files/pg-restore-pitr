@@ -1,0 +1,27 @@
+#!/bin/bash
+# Restores to a scratch instance on port 5433. The live database is not touched.
+set -euo pipefail
+target="$1"
+root=/var/backups/postgresql
+dir=/var/lib/postgresql/restore
+stamp=$(date -u -d "$target" +%Y%m%dT%H%M%SZ)
+base=$(ls -1 "$root/base" | awk -v t="$stamp" '$0 < t' | tail -n 1)
+[ -n "$base" ] || { echo "no backup older than $target"; exit 1; }
+
+rm -rf "$dir"
+cp -a "$root/base/$base" "$dir"
+cat > "$dir/postgresql.conf" << CONF
+port = 5433
+listen_addresses = ''
+unix_socket_directories = '/tmp'
+max_connections = 100
+restore_command = 'gunzip -c $root/wal/%f.gz > %p'
+recovery_target_time = '$target'
+recovery_target_action = 'promote'
+CONF
+echo "local all all peer" > "$dir/pg_hba.conf"
+touch "$dir/pg_ident.conf" "$dir/recovery.signal"
+chmod 700 "$dir"
+/usr/lib/postgresql/16/bin/pg_ctl -D "$dir" -l /tmp/restore.log -w start
+until [ "$(psql -h /tmp -p 5433 -d postgres -Atc 'SELECT pg_is_in_recovery()')" = f ]; do sleep 1; done
+echo "restored from backup $base to $target"

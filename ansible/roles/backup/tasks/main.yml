@@ -1,0 +1,37 @@
+---
+- name: Create backup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+  loop:
+    - /var/backups/postgresql
+    - /var/backups/postgresql/base
+    - /var/backups/postgresql/wal
+
+- name: Enable WAL archiving
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ pg_version }}/main/conf.d/backup.conf"
+    content: |
+      archive_mode = on
+      archive_timeout = 60
+      archive_command = 'test ! -f /var/backups/postgresql/wal/%f.gz && gzip < %p > /var/backups/postgresql/wal/%f.gz'
+    mode: "0644"
+  notify: Restart PostgreSQL for backups
+
+- name: Install backup and restore scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    mode: "0755"
+  loop: [pg-backup, pg-restore-pitr]
+
+- name: Schedule a nightly base backup
+  ansible.builtin.cron:
+    name: nightly base backup
+    user: postgres
+    hour: "2"
+    minute: "0"
+    job: /usr/local/bin/pg-backup

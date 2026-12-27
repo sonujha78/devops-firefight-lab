@@ -1,0 +1,5 @@
+---
+- name: Restart PostgreSQL for backups
+  ansible.builtin.systemd_service:
+    name: "postgresql@{{ pg_version }}-main"
+    state: restarted

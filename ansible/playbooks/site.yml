@@ -106,3 +106,10 @@
   roles:
     - role: monitoring
       tags: [monitoring]
+
+- name: Configure database backups
+  hosts: db1
+  become: true
+  roles:
+    - role: backup
+      tags: [backup]
