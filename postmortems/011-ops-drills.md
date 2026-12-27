@@ -3,3 +3,4 @@
 - DNS: an unreachable resolver caused "Connection timed out".
 - Drift: a hand edit (60s to 5s) was shown by --check --diff and reverted.
 - Secret: gitleaks found 1 fake key on a local branch that was never pushed.
+- DNS recovery: networkctl reconfigure did not restore resolution; restarting systemd-networkd and systemd-resolved did.
