@@ -41,6 +41,7 @@
   ansible.builtin.uri:
     url: http://127.0.0.1/health
     return_content: true
+  check_mode: false
   register: nginx_health
   until: nginx_health.status == 200 and nginx_health.json.version == app_release
   retries: 12

@@ -70,6 +70,8 @@
           default_backend app
 
       backend app
+          retry-on conn-failure empty-response 502 503
+          http-request disable-l7-retry if METH_POST
           balance roundrobin
           option httpchk GET /health
       {% for h in groups['app'] %}
