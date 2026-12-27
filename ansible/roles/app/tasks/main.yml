@@ -16,7 +16,7 @@
   ansible.builtin.set_fact:
     app_release: >-
       {{ app_release | default(app_version | default((app_env.content | default('') | b64decode
-      | regex_search('APP_VERSION=(\S+)', '\\1') or [app_initial_version]) | first)) }}
+      | regex_search('APP_VERSION=(\S+)', '\1') or [app_initial_version]) | first)) }}
 
 - name: Pull the image
   community.docker.docker_image_pull:
