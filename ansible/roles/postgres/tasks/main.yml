@@ -49,9 +49,10 @@
         name: "{{ item.name }}"
         password: "{{ item.password }}"
         role_attr_flags: "{{ item.flags }}"
+        conn_limit: "{{ item.limit }}"
       loop:
-        - { name: replicator, password: "{{ vault_replication_password }}", flags: REPLICATION }
-        - { name: orders_app, password: "{{ vault_app_db_password }}", flags: LOGIN }
+        - { name: replicator, password: "{{ vault_replication_password }}", flags: REPLICATION, limit: -1 }
+        - { name: orders_app, password: "{{ vault_app_db_password }}", flags: LOGIN, limit: 80 }
       no_log: true
 
     - name: Create orders database
