@@ -41,3 +41,10 @@
   roles:
     - role: haproxy
       tags: [haproxy]
+
+- name: Configure CI server
+  hosts: ci
+  become: true
+  roles:
+    - role: jenkins
+      tags: [jenkins]

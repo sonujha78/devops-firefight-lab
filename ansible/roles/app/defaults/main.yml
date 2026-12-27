@@ -1,3 +1,5 @@
 ---
-app_version: "1.0.0"
+app_image_repo: ghcr.io/sonujha78/orders-api
+app_initial_version: "05c8bcd"
 app_chaos_enabled: false
+app_fail_health: false

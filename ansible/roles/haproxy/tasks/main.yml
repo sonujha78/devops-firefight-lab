@@ -45,6 +45,7 @@
     dest: /etc/haproxy/haproxy.cfg
     content: |
       global
+          stats socket /run/haproxy/admin.sock mode 660 level admin
           log /dev/log local0
           maxconn 2000
 

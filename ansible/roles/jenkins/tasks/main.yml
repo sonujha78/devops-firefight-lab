@@ -1,0 +1,58 @@
+---
+- name: Install prerequisites
+  ansible.builtin.apt:
+    name: [openjdk-21-jre, fontconfig, git, python3-venv]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Add Jenkins signing key
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+    dest: /etc/apt/keyrings/jenkins.asc
+    mode: "0644"
+
+- name: Add Jenkins repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/jenkins.asc] https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+    update_cache: true
+
+- name: Install Ansible for pipeline runs
+  ansible.builtin.pip:
+    name: ["ansible>=13,<14"]
+    virtualenv: /opt/ansible
+    virtualenv_command: python3 -m venv
+
+- name: Create Jenkins override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: "0755"
+
+- name: Limit Jenkins memory
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/jenkins.service.d/memory.conf
+    content: |
+      [Service]
+      Environment="JAVA_OPTS=-Djava.awt.headless=true -Xmx512m"
+    mode: "0644"
+  notify: Restart Jenkins
+
+- name: Allow the Jenkins UI from the host only
+  community.general.ufw:
+    rule: allow
+    port: "8080"
+    proto: tcp
+    from_ip: 10.133.145.1

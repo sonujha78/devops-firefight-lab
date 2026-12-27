@@ -5,29 +5,30 @@
     state: directory
     mode: "0750"
 
-- name: Check whether the image is present
-  community.docker.docker_image_info:
-    name: "orders-api:{{ app_version }}"
-  register: app_image
+- name: Read the running configuration
+  ansible.builtin.slurp:
+    path: /opt/orders/.env
+  register: app_env
+  failed_when: false
+  no_log: true
 
-- name: Copy and load the image
-  when: app_image.images | length == 0
-  block:
-    - name: Copy image archive
-      ansible.builtin.copy:
-        src: "/tmp/orders-api-{{ app_version }}.tar"
-        dest: "/opt/orders/image.tar"
-        mode: "0600"
+- name: Choose the release to run
+  ansible.builtin.set_fact:
+    app_release: >-
+      {{ app_release | default(app_version | default((app_env.content | default('') | b64decode
+      | regex_search('APP_VERSION=(\S+)', '\\1') or [app_initial_version]) | first)) }}
 
-    - name: Load image
-      community.docker.docker_image_load:
-        path: /opt/orders/image.tar
+- name: Pull the image
+  community.docker.docker_image_pull:
+    name: "{{ app_image_repo }}:{{ app_release }}"
+    pull: not_present
 
 - name: Write environment file
   ansible.builtin.copy:
     dest: /opt/orders/.env
     content: |
-      APP_VERSION={{ app_version }}
+      APP_VERSION={{ app_release }}
+      FAIL_HEALTH={{ app_fail_health | string | lower }}
       CHAOS_ENABLED={{ app_chaos_enabled | string | lower }}
       DB_HOST={{ hostvars[pg_primary].ansible_host }}
       DB_PASSWORD={{ vault_app_db_password }}
@@ -42,7 +43,7 @@
     content: |
       services:
         api:
-          image: orders-api:{{ app_version }}
+          image: {{ app_image_repo }}:{{ app_release }}
           network_mode: host
           command: uvicorn main:app --host 127.0.0.1 --port 8000
           env_file: .env

@@ -1,0 +1,29 @@
+pipeline {
+  agent any
+  options { disableConcurrentBuilds() }
+  parameters {
+    string(name: 'IMAGE_TAG', defaultValue: '', description: '7 character image tag from GHCR')
+    booleanParam(name: 'BAD_RELEASE', defaultValue: false, description: 'Simulate a failing release')
+  }
+  stages {
+    stage('Validate') {
+      steps { sh 'echo "$IMAGE_TAG" | grep -Eq "^[0-9a-f]{7}$"' }
+    }
+    stage('Deploy') {
+      steps {
+        withCredentials([
+          file(credentialsId: 'lab-ssh-key', variable: 'SSH_KEY'),
+          file(credentialsId: 'vault-pass', variable: 'VAULT_FILE')
+        ]) {
+          dir('ansible') {
+            sh '''
+              ANSIBLE_VAULT_PASSWORD_FILE="$VAULT_FILE" /opt/ansible/bin/ansible-playbook playbooks/deploy.yml \
+                -e app_version="$IMAGE_TAG" -e simulate_bad_release="$BAD_RELEASE" \
+                -e ansible_ssh_private_key_file="$SSH_KEY"
+            '''
+          }
+        }
+      }
+    }
+  }
+}

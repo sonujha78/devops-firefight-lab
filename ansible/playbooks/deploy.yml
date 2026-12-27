@@ -1,0 +1,71 @@
+---
+- name: Rolling deploy with automatic rollback
+  hosts: app
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+  tasks:
+    - name: Read the current release
+      ansible.builtin.slurp:
+        path: /opt/orders/.env
+      register: current_env
+      no_log: true
+
+    - name: Remember the previous release
+      ansible.builtin.set_fact:
+        previous_release: >-
+          {{ current_env.content | b64decode | regex_search('APP_VERSION=(\S+)', '\1') | first }}
+
+    - name: Take the server out of the load balancer
+      community.general.haproxy:
+        state: disabled
+        backend: app
+        host: "{{ inventory_hostname }}"
+        socket: /run/haproxy/admin.sock
+        wait: true
+      delegate_to: lb1
+
+    - name: Deploy or roll back
+      block:
+        - name: Select the new release
+          ansible.builtin.set_fact:
+            app_release: "{{ app_version }}"
+            app_fail_health: "{{ simulate_bad_release | default(false) | bool }}"
+
+        - name: Deploy the new release
+          ansible.builtin.include_role:
+            name: "{{ item }}"
+          loop: [app, nginx]
+
+      rescue:
+        - name: Select the previous release
+          ansible.builtin.set_fact:
+            app_release: "{{ previous_release }}"
+            app_fail_health: false
+
+        - name: Restore the previous release
+          ansible.builtin.include_role:
+            name: "{{ item }}"
+          loop: [app, nginx]
+
+        - name: Put the server back after rollback
+          community.general.haproxy:
+            state: enabled
+            backend: app
+            host: "{{ inventory_hostname }}"
+            socket: /run/haproxy/admin.sock
+            wait: true
+          delegate_to: lb1
+
+        - name: Mark the deployment as failed
+          ansible.builtin.fail:
+            msg: "Release {{ app_version }} failed, rolled back to {{ previous_release }}"
+
+    - name: Put the server back into the load balancer
+      community.general.haproxy:
+        state: enabled
+        backend: app
+        host: "{{ inventory_hostname }}"
+        socket: /run/haproxy/admin.sock
+        wait: true
+      delegate_to: lb1
